@@ -142,6 +142,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class PendingStartQuiz(
+    val id: Long,
+    val title: String,
+    val pointsPerQuestion: Double,
+    val timerLimitMinutes: Int,
+)
+
 @Composable
 private fun QuizCoachRootHost(
     vm: QuizCoachViewModel = viewModel(),
@@ -165,7 +172,7 @@ private fun QuizCoachRootHost(
     val backStack = remember { mutableStateListOf<AppScreen>(AppScreen.RootTabs) }
     val currentScreen = backStack.last()
 
-    var pendingStartSet by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var pendingStartSet by remember { mutableStateOf<PendingStartQuiz?>(null) }
     var pendingDeleteSet by remember { mutableStateOf<QuizSetSummaryRow?>(null) }
 
     fun pushScreen(screen: AppScreen) {
@@ -271,7 +278,7 @@ private fun QuizCoachRootHost(
                     latestInProgress = latestInProgress,
                     completedHistory = completedHistory,
                     hasApiKey = hasApiKey,
-                    pointsPerQuestion = settings.pointsPerQuestion,
+                    geminiModel = settings.geminiModel,
                     bottomInset = rootBottomInset,
                     glassSuppressed = anyHostOverlayOpen,
                     onQuickImportClick = { pushScreen(AppScreen.ImportPaste()) },
@@ -280,7 +287,14 @@ private fun QuizCoachRootHost(
                     onOpenWrongBookTab = { currentTab = RootTab.WrongBook },
                     onOpenSettingsTab = { currentTab = RootTab.Settings },
                     onOpenResultReview = { sid -> pushScreen(AppScreen.ResultReview(sid)) },
-                    onQuickStartQuizSet = { set -> pendingStartSet = set.id to set.title },
+                    onQuickStartQuizSet = { set ->
+                        pendingStartSet = PendingStartQuiz(
+                            id = set.id,
+                            title = set.title,
+                            pointsPerQuestion = set.pointsPerQuestion,
+                            timerLimitMinutes = set.timerLimitMinutes,
+                        )
+                    },
                 )
 
                 RootTab.Bank -> BankScreen(
@@ -299,7 +313,14 @@ private fun QuizCoachRootHost(
                             ),
                         )
                     },
-                    onStartPractice = { set -> pendingStartSet = set.id to set.title },
+                    onStartPractice = { set ->
+                        pendingStartSet = PendingStartQuiz(
+                            id = set.id,
+                            title = set.title,
+                            pointsPerQuestion = set.pointsPerQuestion,
+                            timerLimitMinutes = set.timerLimitMinutes,
+                        )
+                    },
                     onOpenDetail = { set -> pushScreen(AppScreen.QuizSetDetail(set.id)) },
                     onRenameSet = { set, newName ->
                         scope.launch {
@@ -313,16 +334,16 @@ private fun QuizCoachRootHost(
                 RootTab.WrongBook -> WrongBookScreen(
                     wrongItems = wrongQuestions,
                     hasApiKey = hasApiKey,
-                    defaultPoints = settings.pointsPerQuestion,
-                    defaultTimerMinutes = settings.defaultTimerMinutes,
                     bottomInset = rootBottomInset,
                     glassSuppressed = anyHostOverlayOpen,
                     repository = vm.repository,
-                    onPracticeWrongItems = { items, title, mode ->
+                    onPracticeWrongItems = { items, title, mode, points, timerMinutes ->
                         vm.startWrongPractice(
                             items = items,
                             title = title,
                             mode = mode,
+                            pointsPerQuestion = points,
+                            timerLimitMinutes = timerMinutes,
                             onStarted = { sid -> pushScreen(AppScreen.Practice(sid)) },
                             onError = { msg -> GlassToast.show(msg) },
                         )
@@ -356,8 +377,6 @@ private fun QuizCoachRootHost(
                             }
                         }
                     },
-                    onSavePoints = { vm.settingsStore.setPointsPerQuestion(it) },
-                    onSaveTimerMinutes = { vm.settingsStore.setDefaultTimerMinutes(it) },
                     onOpenAbout = { pushScreen(AppScreen.About) },
                 )
             }
@@ -397,13 +416,15 @@ private fun QuizCoachRootHost(
                 onAddDraft = { vm.addImportDraft(it) },
                 onRemoveDraft = { vm.removeImportDraft(it) },
                 onBack = ::popScreen,
-                onConfirmSave = { title, valid ->
+                onConfirmSave = { title, points, timerMinutes, valid ->
                     scope.launch {
                         vm.repository.saveImportedQuizSet(
                             title = title,
                             description = "",
                             sourceType = screen.sourceType,
                             drafts = valid,
+                            pointsPerQuestion = points,
+                            timerLimitMinutes = timerMinutes,
                         )
                         vm.setImportDrafts(emptyList())
                         backStack.clear()
@@ -418,7 +439,9 @@ private fun QuizCoachRootHost(
                 quizSetId = screen.quizSetId,
                 repository = vm.repository,
                 onBack = ::popScreen,
-                onStartPractice = { id, title -> pendingStartSet = id to title },
+                onStartPractice = { id, title, points, timerMinutes ->
+                    pendingStartSet = PendingStartQuiz(id, title, points, timerMinutes)
+                },
             )
 
             is AppScreen.Practice -> PracticeScreen(
@@ -431,8 +454,6 @@ private fun QuizCoachRootHost(
             is AppScreen.ResultReview -> ResultReviewScreen(
                 sessionId = screen.sessionId,
                 hasApiKey = hasApiKey,
-                defaultPoints = settings.pointsPerQuestion,
-                defaultTimerMinutes = settings.defaultTimerMinutes,
                 repository = vm.repository,
                 onBack = ::popScreen,
                 onOpenSettings = {
@@ -567,18 +588,18 @@ private fun QuizCoachRootHost(
         GlassHelpHost(backdrop = hostBackdrop)
         GlassDialogHost(backdrop = hostBackdrop)
 
-        // 开考配置弹窗（托管在 GlassDialogRegistry 渲染为宿主层真液态玻璃）
+        // 开考配置弹窗（托管在 GlassDialogRegistry 渲染为宿主层真液态玻璃，带出该套试卷独立分值与计时）
         StartPracticeConfigDialog(
             show = pendingStartSet != null,
-            quizTitle = pendingStartSet?.second.orEmpty(),
-            defaultPoints = settings.pointsPerQuestion,
-            defaultTimerMinutes = settings.defaultTimerMinutes,
+            quizTitle = pendingStartSet?.title.orEmpty(),
+            defaultPoints = pendingStartSet?.pointsPerQuestion ?: 2.5,
+            defaultTimerMinutes = pendingStartSet?.timerLimitMinutes ?: 60,
             onDismiss = { pendingStartSet = null },
             onStart = { mode, points, timerMinutes ->
                 val target = pendingStartSet ?: return@StartPracticeConfigDialog
                 pendingStartSet = null
                 vm.startQuizSet(
-                    quizSetId = target.first,
+                    quizSetId = target.id,
                     mode = mode,
                     pointsPerQuestion = points,
                     timerLimitMinutes = timerMinutes,

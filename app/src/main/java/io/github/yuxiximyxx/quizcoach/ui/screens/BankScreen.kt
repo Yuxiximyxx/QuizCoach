@@ -383,8 +383,9 @@ private fun QuizSetCard(
                             }
                         }
                     }
+                    val timerLabel = if (set.timerLimitMinutes == 0) "不限时" else "${set.timerLimitMinutes} 分钟"
                     Text(
-                        text = "${set.questionCount} 道题 · ${sourceTypeLabel(set.sourceType)} · ${formatDateTime(set.updatedAt)}",
+                        text = "${set.questionCount} 道题 · 每题 ${formatScore(set.pointsPerQuestion)} 分 · $timerLabel · ${sourceTypeLabel(set.sourceType)}",
                         fontSize = 12.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(top = 3.dp),

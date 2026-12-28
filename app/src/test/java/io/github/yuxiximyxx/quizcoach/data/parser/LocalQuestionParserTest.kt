@@ -117,4 +117,29 @@ class LocalQuestionParserTest {
         val reParsedCount = chunks.sumOf { LocalQuestionParser.parseMarkdownOrText(it).drafts.size }
         assertEquals(40, reParsedCount)
     }
+
+    @Test
+    fun noRegexUsesLookbehind_androidIcuSafe() {
+        // Android ICU 正则引擎禁止不定长逆序环视 (?<=...)，用反射校验 LocalQuestionParser 所有 Regex 字段
+        val regexFields = LocalQuestionParser::class.java.declaredFields
+            .filter { it.type == Regex::class.java }
+        assertTrue(regexFields.isNotEmpty())
+        regexFields.forEach { field ->
+            field.isAccessible = true
+            val regex = field.get(LocalQuestionParser) as Regex
+            assertFalse(
+                "Regex ${field.name} must not use lookbehind: ${regex.pattern}",
+                regex.pattern.contains("(?<=") || regex.pattern.contains("(?<!"),
+            )
+        }
+    }
+
+    @Test
+    fun suggestedPointsPerQuestion_calculatesCleanDefaultsFrom100() {
+        assertEquals(2.5, io.github.yuxiximyxx.quizcoach.data.prefs.suggestedPointsPerQuestion(40), 0.001)
+        assertEquals(2.0, io.github.yuxiximyxx.quizcoach.data.prefs.suggestedPointsPerQuestion(50), 0.001)
+        assertEquals(5.0, io.github.yuxiximyxx.quizcoach.data.prefs.suggestedPointsPerQuestion(20), 0.001)
+        assertEquals(1.0, io.github.yuxiximyxx.quizcoach.data.prefs.suggestedPointsPerQuestion(100), 0.001)
+        assertEquals(3.3, io.github.yuxiximyxx.quizcoach.data.prefs.suggestedPointsPerQuestion(30), 0.001)
+    }
 }

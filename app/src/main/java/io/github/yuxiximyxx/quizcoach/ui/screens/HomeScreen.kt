@@ -78,7 +78,7 @@ fun HomeScreen(
     latestInProgress: ExamSessionEntity?,
     completedHistory: List<ExamSessionEntity>,
     hasApiKey: Boolean,
-    pointsPerQuestion: Double,
+    geminiModel: String,
     bottomInset: Dp,
     glassSuppressed: Boolean,
     onQuickImportClick: () -> Unit,
@@ -167,7 +167,7 @@ fun HomeScreen(
                                 dark = dark,
                                 quizSetCount = quizSets.size,
                                 hasApiKey = hasApiKey,
-                                pointsPerQuestion = pointsPerQuestion,
+                                geminiModel = geminiModel,
                                 latestInProgress = latestInProgress,
                                 pendingWrongCount = pendingWrongCount,
                                 primaryActionLabel = when {
@@ -182,9 +182,7 @@ fun HomeScreen(
                                         else -> onQuickImportClick()
                                     }
                                 },
-                                onStatusChipClick = {
-                                    if (!hasApiKey) onOpenSettingsTab()
-                                },
+                                onStatusChipClick = onOpenSettingsTab,
                             )
 
                             // ── 双列数字卡（等宽、12dp 间隙）──
@@ -325,7 +323,7 @@ private fun HeroStatusGlassCard(
     dark: Boolean,
     quizSetCount: Int,
     hasApiKey: Boolean,
-    pointsPerQuestion: Double,
+    geminiModel: String,
     latestInProgress: ExamSessionEntity?,
     pendingWrongCount: Int,
     primaryActionLabel: String,
@@ -374,9 +372,10 @@ private fun HeroStatusGlassCard(
                     onClick = onStatusChipClick,
                 )
                 StatusTagPill(
-                    text = "每题 ${formatScore(pointsPerQuestion)} 分",
+                    text = geminiModel,
                     bg = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                     fg = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    onClick = onStatusChipClick,
                 )
             }
 

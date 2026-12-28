@@ -22,6 +22,7 @@ import io.github.yuxiximyxx.quizcoach.data.parser.ParsedQuestionDraft
 import io.github.yuxiximyxx.quizcoach.data.parser.QuestionImportService
 import io.github.yuxiximyxx.quizcoach.data.prefs.AppSettingsStore
 import io.github.yuxiximyxx.quizcoach.data.prefs.SecureKeyStore
+import io.github.yuxiximyxx.quizcoach.data.prefs.suggestedPointsPerQuestion
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -142,6 +143,8 @@ class QuizRepository(
         description: String,
         sourceType: String,
         drafts: List<ParsedQuestionDraft>,
+        pointsPerQuestion: Double = suggestedPointsPerQuestion(drafts.size),
+        timerLimitMinutes: Int = 60,
         isSimilarGenerated: Boolean = false,
         parentSessionId: Long? = null,
     ): Long {
@@ -151,6 +154,8 @@ class QuizRepository(
                 title = title.trim().ifEmpty { "未命名试卷" },
                 description = description.trim(),
                 sourceType = sourceType,
+                pointsPerQuestion = pointsPerQuestion.coerceIn(0.5, 100.0),
+                timerLimitMinutes = timerLimitMinutes.coerceIn(0, 300),
                 isSimilarGenerated = isSimilarGenerated,
                 parentSessionId = parentSessionId,
                 createdAt = now,
@@ -175,6 +180,18 @@ class QuizRepository(
 
     suspend fun renameQuizSet(quizSetId: Long, newTitle: String) {
         db.quizSetDao().rename(quizSetId, newTitle.trim().ifEmpty { "未命名试卷" })
+    }
+
+    suspend fun updateQuizSetPracticeConfig(
+        quizSetId: Long,
+        pointsPerQuestion: Double,
+        timerLimitMinutes: Int,
+    ) {
+        db.quizSetDao().updatePracticeConfig(
+            id = quizSetId,
+            pointsPerQuestion = pointsPerQuestion.coerceIn(0.5, 100.0),
+            timerLimitMinutes = timerLimitMinutes.coerceIn(0, 300),
+        )
     }
 
     suspend fun deleteQuizSet(quizSetId: Long) {
@@ -238,13 +255,19 @@ class QuizRepository(
         val set = db.quizSetDao().getById(quizSetId) ?: error("题库不存在")
         val questions = db.questionDao().getByQuizSet(quizSetId)
         require(questions.isNotEmpty()) { "该试卷暂无题目" }
+        // 记住本套试卷最新使用的分值与计时配置
+        val safePoints = pointsPerQuestion.coerceIn(0.5, 100.0)
+        val safeTimer = timerLimitMinutes.coerceIn(0, 300)
+        if (set.pointsPerQuestion != safePoints || set.timerLimitMinutes != safeTimer) {
+            db.quizSetDao().updatePracticeConfig(quizSetId, safePoints, safeTimer)
+        }
         return createSessionWithQuestions(
             quizSetId = quizSetId,
             title = set.title,
             questions = questions,
             mode = mode,
-            pointsPerQuestion = pointsPerQuestion,
-            timerLimitMinutes = timerLimitMinutes,
+            pointsPerQuestion = safePoints,
+            timerLimitMinutes = safeTimer,
             parentSessionId = parentSessionId,
             parentWeakKnowledgePoints = parentWeakKnowledgePoints,
             parentWeakAccuracy = parentWeakAccuracy,
@@ -619,6 +642,8 @@ class QuizRepository(
             description = "基于错题知识点生成：${targetKnowledgePoints.joinToString("、")}",
             sourceType = "SIMILAR_AI",
             drafts = generated,
+            pointsPerQuestion = pointsPerQuestion,
+            timerLimitMinutes = timerLimitMinutes,
             isSimilarGenerated = true,
             parentSessionId = parentSessionId,
         )
@@ -678,6 +703,8 @@ class QuizRepository(
             description = "针对错题本知识点生成：${kps.joinToString("、")}",
             sourceType = "SIMILAR_AI",
             drafts = generated,
+            pointsPerQuestion = pointsPerQuestion,
+            timerLimitMinutes = timerLimitMinutes,
             isSimilarGenerated = true,
         )
         return startQuizSetSession(

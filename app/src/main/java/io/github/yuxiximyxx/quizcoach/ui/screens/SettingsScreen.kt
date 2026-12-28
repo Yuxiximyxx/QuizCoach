@@ -52,8 +52,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 设置页（严格按《软件标准布局规范》4.1 组序骨架）：
- * 界面（全局玻璃质感）→ 底栏（悬浮底栏）→ AI 服务 → 练习默认 → 关于（单行进二级页）。
- * 外观深浅色与语言一律跟随系统，不做应用内主题/配色/语言设置。
+ * 界面（全局玻璃质感）→ 底栏（悬浮底栏）→ AI 服务 → 关于（单行进二级页）。
+ * 外观深浅色与语言一律跟随系统，不做应用内主题/配色/语言设置；分值与计时按每套试卷独立配置。
  */
 @Composable
 fun SettingsScreen(
@@ -70,8 +70,6 @@ fun SettingsScreen(
     onSaveBaseUrl: (String) -> Unit,
     onSelectModel: (String) -> Unit,
     onFetchModels: () -> Unit,
-    onSavePoints: (Double) -> Unit,
-    onSaveTimerMinutes: (Int) -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     var showKeyDialog by remember { mutableStateOf(false) }
@@ -82,12 +80,6 @@ fun SettingsScreen(
 
     var showModelDialog by remember { mutableStateOf(false) }
     var manualModelDraft by remember { mutableStateOf("") }
-
-    var showPointsDialog by remember { mutableStateOf(false) }
-    var pointsDraft by remember { mutableStateOf("") }
-
-    var showTimerDialog by remember { mutableStateOf(false) }
-    var timerDraft by remember { mutableStateOf("") }
 
     Scaffold(
         containerColor = MiuixTheme.colorScheme.surface,
@@ -200,38 +192,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        // ── 4. 练习默认组 ──
-                        SectionTitle(
-                            text = "练习默认",
-                            insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
-                        )
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column {
-                                HelpRow(
-                                    title = "每题分值",
-                                    help = "每次开考的默认单题分值（例如 40 题 × 2.5 分 = 100 分）。开考弹窗里也可按单次练习临时微调。",
-                                    summary = "${formatScore(settings.pointsPerQuestion)} 分",
-                                    onClick = {
-                                        pointsDraft = formatScore(settings.pointsPerQuestion)
-                                        showPointsDialog = true
-                                    },
-                                    endContent = { NavChevron() },
-                                )
-                                SettingsDivider()
-                                HelpRow(
-                                    title = "默认计时",
-                                    help = "模拟考试的默认倒计时长（分钟）。设为 0 表示不限时仅正向计时。倒计时结束时弹窗提醒，不会强行丢弃未交答案。",
-                                    summary = if (settings.defaultTimerMinutes == 0) "不限时" else "${settings.defaultTimerMinutes} 分钟",
-                                    onClick = {
-                                        timerDraft = settings.defaultTimerMinutes.toString()
-                                        showTimerDialog = true
-                                    },
-                                    endContent = { NavChevron() },
-                                )
-                            }
-                        }
-
-                        // ── 5. 关于组（永远最后一组、单行导航）──
+                        // ── 4. 关于组（永远最后一组、单行导航）──
                         SectionTitle(
                             text = "关于",
                             insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
@@ -466,124 +427,6 @@ fun SettingsScreen(
                     onSelectModel(manualModelDraft)
                     showModelDialog = false
                     GlassToast.show("已保存模型：${manualModelDraft.trim()}")
-                },
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 24.dp,
-                minHeight = 48.dp,
-            )
-        }
-    }
-
-    // 每题分值弹窗
-    GlassDialog(
-        show = showPointsDialog,
-        title = "设置默认每题分值",
-        onDismiss = { showPointsDialog = false },
-    ) {
-        val presets = listOf(1.0, 2.0, 2.5, 4.0, 5.0)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            presets.forEach { preset ->
-                val selected = settings.pointsPerQuestion == preset
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clickable {
-                            onSavePoints(preset)
-                            showPointsDialog = false
-                            GlassToast.show("默认每题分值已设为 ${formatScore(preset)} 分")
-                        }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "${formatScore(preset)} 分",
-                        fontSize = 16.sp,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (selected) {
-                        Text("✓", fontSize = 16.sp, color = MiuixTheme.colorScheme.primary)
-                    }
-                }
-            }
-            TextField(
-                value = pointsDraft,
-                onValueChange = { pointsDraft = it },
-                label = "自定义分值（0.5 - 100）",
-                singleLine = true,
-            )
-            TextButton(
-                text = "保存自定义分值",
-                onClick = {
-                    val v = pointsDraft.toDoubleOrNull()
-                    if (v == null || v < 0.5 || v > 100.0) {
-                        GlassToast.show("请输入 0.5 到 100 之间的数字")
-                        return@TextButton
-                    }
-                    onSavePoints(v)
-                    showPointsDialog = false
-                    GlassToast.show("默认每题分值已设为 ${formatScore(v)} 分")
-                },
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 24.dp,
-                minHeight = 48.dp,
-            )
-        }
-    }
-
-    // 默认计时弹窗
-    GlassDialog(
-        show = showTimerDialog,
-        title = "设置默认计时时长",
-        onDismiss = { showTimerDialog = false },
-    ) {
-        val presets = listOf(0 to "不限时", 30 to "30 分钟", 45 to "45 分钟", 60 to "60 分钟", 90 to "90 分钟", 120 to "120 分钟")
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            presets.forEach { (mins, label) ->
-                val selected = settings.defaultTimerMinutes == mins
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clickable {
-                            onSaveTimerMinutes(mins)
-                            showTimerDialog = false
-                            GlassToast.show("默认计时已设为 $label")
-                        }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = 16.sp,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (selected) {
-                        Text("✓", fontSize = 16.sp, color = MiuixTheme.colorScheme.primary)
-                    }
-                }
-            }
-            TextField(
-                value = timerDraft,
-                onValueChange = { timerDraft = it.filter { ch -> ch.isDigit() } },
-                label = "自定义分钟数（0 - 300）",
-                singleLine = true,
-            )
-            TextButton(
-                text = "保存自定义时长",
-                onClick = {
-                    val v = timerDraft.toIntOrNull()
-                    if (v == null || v !in 0..300) {
-                        GlassToast.show("请输入 0 到 300 之间的整数")
-                        return@TextButton
-                    }
-                    onSaveTimerMinutes(v)
-                    showTimerDialog = false
-                    GlassToast.show(if (v == 0) "默认计时已设为不限时" else "默认计时已设为 $v 分钟")
                 },
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.fillMaxWidth(),

@@ -58,7 +58,7 @@ fun QuizSetDetailScreen(
     quizSetId: Long,
     repository: QuizRepository,
     onBack: () -> Unit,
-    onStartPractice: (Long, String) -> Unit,
+    onStartPractice: (id: Long, title: String, pointsPerQuestion: Double, timerLimitMinutes: Int) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var quizSet by remember(quizSetId) { mutableStateOf<QuizSetEntity?>(null) }
@@ -91,7 +91,15 @@ fun QuizSetDetailScreen(
             if (questions.isNotEmpty()) {
                 GlassActionButton(
                     backdrop = topBarGlassBackdrop(),
-                    onClick = { onStartPractice(quizSetId, quizSet?.title ?: "练习") },
+                    onClick = {
+                        val set = quizSet
+                        onStartPractice(
+                            quizSetId,
+                            set?.title ?: "练习",
+                            set?.pointsPerQuestion ?: 2.5,
+                            set?.timerLimitMinutes ?: 60,
+                        )
+                    },
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,

@@ -117,7 +117,7 @@ fun StartPracticeConfigDialog(
             TextField(
                 value = pointsText,
                 onValueChange = { pointsText = it },
-                label = "每题分值（默认 2.5）",
+                label = "每题分值（本卷独立记忆）",
                 singleLine = true,
             )
 

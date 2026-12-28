@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.yuxiximyxx.quizcoach.data.db.PracticeMode
+import io.github.yuxiximyxx.quizcoach.data.prefs.suggestedPointsPerQuestion
 import io.github.yuxiximyxx.quizcoach.data.repo.QuizRepository
 import io.github.yuxiximyxx.quizcoach.data.repo.WrongQuestionUiItem
 import io.github.yuxiximyxx.quizcoach.ui.components.MarkdownText
@@ -65,12 +66,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun WrongBookScreen(
     wrongItems: List<WrongQuestionUiItem>,
     hasApiKey: Boolean,
-    defaultPoints: Double,
-    defaultTimerMinutes: Int,
     bottomInset: Dp,
     glassSuppressed: Boolean,
     repository: QuizRepository,
-    onPracticeWrongItems: (List<WrongQuestionUiItem>, String, PracticeMode) -> Unit,
+    onPracticeWrongItems: (List<WrongQuestionUiItem>, String, PracticeMode, Double, Int) -> Unit,
     onOpenTutorChat: (Long) -> Unit,
     onStartSimilarSession: (Long) -> Unit,
     onOpenSettings: () -> Unit,
@@ -103,8 +102,12 @@ fun WrongBookScreen(
         result
     }
 
+    var pendingWrongPractice by remember { mutableStateOf<Pair<List<WrongQuestionUiItem>, String>?>(null) }
     var similarSeedItems by remember { mutableStateOf<List<WrongQuestionUiItem>?>(null) }
     var similarCountText by remember { mutableStateOf("6") }
+    var similarPointsText by remember { mutableStateOf("2.5") }
+    var similarPointsEdited by remember { mutableStateOf(false) }
+    var similarTimerText by remember { mutableStateOf("0") }
     var generatingSimilar by remember { mutableStateOf(false) }
 
     val capsuleExtraBottom = if (anchors.size >= 2) 48.dp else 0.dp
@@ -137,7 +140,7 @@ fun WrongBookScreen(
                             GlassActionButton(
                                 backdrop = if (topGlass) (bandBackdrop ?: pageBackdrop) else null,
                                 onClick = {
-                                    onPracticeWrongItems(pendingItems, "错题专项练习（${pendingItems.size}题）", PracticeMode.EXAM)
+                                    pendingWrongPractice = pendingItems to "错题专项练习（${pendingItems.size}题）"
                                 },
                                 modifier = Modifier.size(48.dp),
                             ) {
@@ -203,11 +206,7 @@ fun WrongBookScreen(
                                             TextButton(
                                                 text = "只刷错题",
                                                 onClick = {
-                                                    onPracticeWrongItems(
-                                                        pendingItems,
-                                                        "错题专项练习（${pendingItems.size}题）",
-                                                        PracticeMode.EXAM,
-                                                    )
+                                                    pendingWrongPractice = pendingItems to "错题专项练习（${pendingItems.size}题）"
                                                 },
                                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                                                 modifier = Modifier.weight(1f),
@@ -221,7 +220,11 @@ fun WrongBookScreen(
                                                         GlassToast.show("请先在设置页填写 Gemini API Key")
                                                         onOpenSettings()
                                                     } else {
-                                                        similarCountText = pendingItems.size.coerceIn(5, 12).toString()
+                                                        val c = pendingItems.size.coerceIn(5, 12)
+                                                        similarCountText = c.toString()
+                                                        similarPointsEdited = false
+                                                        similarPointsText = formatScore(suggestedPointsPerQuestion(c))
+                                                        similarTimerText = "0"
                                                         similarSeedItems = pendingItems
                                                     }
                                                 },
@@ -278,7 +281,7 @@ fun WrongBookScreen(
                                                     TextButton(
                                                         text = "刷本组",
                                                         onClick = {
-                                                            onPracticeWrongItems(groupItems, "错题 · $kp", PracticeMode.EXAM)
+                                                            pendingWrongPractice = groupItems to "错题 · $kp"
                                                         },
                                                         cornerRadius = 18.dp,
                                                         minHeight = 36.dp,
@@ -290,7 +293,11 @@ fun WrongBookScreen(
                                                                 GlassToast.show("请先配置 Gemini API Key")
                                                                 onOpenSettings()
                                                             } else {
-                                                                similarCountText = groupItems.size.coerceIn(3, 10).toString()
+                                                                val c = groupItems.size.coerceIn(3, 10)
+                                                                similarCountText = c.toString()
+                                                                similarPointsEdited = false
+                                                                similarPointsText = formatScore(suggestedPointsPerQuestion(c))
+                                                                similarTimerText = "0"
                                                                 similarSeedItems = groupItems
                                                             }
                                                         },
@@ -334,6 +341,21 @@ fun WrongBookScreen(
         }
     }
 
+    // 只刷错题开考配置弹窗（默认按 100/题数 预填分值、0 不限时）
+    val wrongPracticeTarget = pendingWrongPractice
+    StartPracticeConfigDialog(
+        show = wrongPracticeTarget != null,
+        quizTitle = wrongPracticeTarget?.second.orEmpty(),
+        defaultPoints = suggestedPointsPerQuestion(wrongPracticeTarget?.first?.size ?: 10),
+        defaultTimerMinutes = 0,
+        onDismiss = { pendingWrongPractice = null },
+        onStart = { mode, points, timerMinutes ->
+            val target = pendingWrongPractice ?: return@StartPracticeConfigDialog
+            pendingWrongPractice = null
+            onPracticeWrongItems(target.first, target.second, mode, points, timerMinutes)
+        },
+    )
+
     // 错题本生成同类题弹窗
     GlassDialog(
         show = similarSeedItems != null,
@@ -350,10 +372,39 @@ fun WrongBookScreen(
             )
             TextField(
                 value = similarCountText,
-                onValueChange = { similarCountText = it.filter { ch -> ch.isDigit() } },
+                onValueChange = { raw ->
+                    val filtered = raw.filter { ch -> ch.isDigit() }
+                    similarCountText = filtered
+                    val parsedCount = filtered.toIntOrNull()
+                    if (!similarPointsEdited && parsedCount != null && parsedCount in 1..30) {
+                        similarPointsText = formatScore(suggestedPointsPerQuestion(parsedCount))
+                    }
+                },
                 label = "生成题目数量（1-30）",
                 singleLine = true,
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TextField(
+                    value = similarPointsText,
+                    onValueChange = {
+                        similarPointsEdited = true
+                        similarPointsText = it
+                    },
+                    label = "每题分值",
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                TextField(
+                    value = similarTimerText,
+                    onValueChange = { similarTimerText = it.filter { ch -> ch.isDigit() } },
+                    label = "计时(分钟,0不限)",
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             Row(modifier = Modifier.fillMaxWidth()) {
                 TextButton(
                     text = "取消",
@@ -369,14 +420,17 @@ fun WrongBookScreen(
                     enabled = !generatingSimilar,
                     onClick = {
                         val count = similarCountText.toIntOrNull()?.coerceIn(1, 30) ?: 6
+                        val pts = similarPointsText.toDoubleOrNull()?.coerceIn(0.5, 100.0)
+                            ?: suggestedPointsPerQuestion(count)
+                        val mins = similarTimerText.toIntOrNull()?.coerceIn(0, 300) ?: 0
                         generatingSimilar = true
                         scope.launch {
                             runCatching {
                                 repository.generateSimilarQuizFromWrongQuestions(
                                     wrongItems = seeds,
                                     questionCount = count,
-                                    pointsPerQuestion = defaultPoints,
-                                    timerLimitMinutes = defaultTimerMinutes,
+                                    pointsPerQuestion = pts,
+                                    timerLimitMinutes = mins,
                                 )
                             }.onSuccess { sessionId ->
                                 generatingSimilar = false

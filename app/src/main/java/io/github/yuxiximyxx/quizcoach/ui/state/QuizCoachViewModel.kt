@@ -131,18 +131,19 @@ class QuizCoachViewModel(application: Application) : AndroidViewModel(applicatio
         items: List<WrongQuestionUiItem>,
         title: String,
         mode: PracticeMode,
+        pointsPerQuestion: Double,
+        timerLimitMinutes: Int,
         onStarted: (Long) -> Unit,
         onError: (String) -> Unit,
     ) {
         viewModelScope.launch {
-            val s = settings.value
             runCatching {
                 repository.startWrongBookSession(
                     questionIds = items.map { it.row.questionId },
                     title = title,
                     mode = mode,
-                    pointsPerQuestion = s.pointsPerQuestion,
-                    timerLimitMinutes = s.defaultTimerMinutes,
+                    pointsPerQuestion = pointsPerQuestion,
+                    timerLimitMinutes = timerLimitMinutes,
                 )
             }.onSuccess(onStarted).onFailure { onError(it.message ?: "无法开始错题练习") }
         }
