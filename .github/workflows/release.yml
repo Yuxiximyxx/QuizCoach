@@ -1,0 +1,37 @@
+name: Release APK
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Decode keystore
+        env:
+          KS_B64: ${{ secrets.QUIZCOACH_KEYSTORE_B64 }}
+        run: echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/quizcoach.jks"
+      - name: Build release APK
+        env:
+          QUIZCOACH_KEYSTORE_PATH: ${{ runner.temp }}/quizcoach.jks
+          QUIZCOACH_KEYSTORE_PASSWORD: ${{ secrets.QUIZCOACH_KEYSTORE_PASSWORD }}
+          QUIZCOACH_KEY_ALIAS: quizcoach
+          QUIZCOACH_KEY_PASSWORD: ${{ secrets.QUIZCOACH_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleRelease --stacktrace
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk "QuizCoach-${GITHUB_REF_NAME}.apk"
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: QuizCoach-*.apk
+          generate_release_notes: true
