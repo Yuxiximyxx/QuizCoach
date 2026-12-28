@@ -108,7 +108,8 @@ class GeminiApiClient {
             1. options 的 label 统一用大写字母 A/B/C/D/...。
             2. correctAnswers 为大写字母数组；若超过1个正确答案则 type 必须为 MULTIPLE。
             3. 若某题原文确实缺失答案，correctAnswers 返回空数组 []，保留题干与选项供用户手动修正。
-            4. 只输出合法 JSON，不要附带任何解释文字。
+            4. 如果原文把多个选项写在同一行（例如「A. xxx B. yyy C. zzz D. www」），必须拆成独立的 A/B/C/D 对象放入 options 数组，严禁合并成一个选项 A。
+            5. 只输出合法 JSON，不要附带任何解释文字。
         """.trimIndent()
 
         val rawResponse = generateContent(
@@ -151,15 +152,14 @@ class GeminiApiClient {
             } else {
                 QuestionType.fromName(dto.type)
             }
-            val options = dto.options
+            val rawOptions = dto.options
                 .mapIndexed { idx, opt ->
                     OptionItem(
                         label = opt.label.trim().uppercase().ifEmpty { ('A' + idx).toString() },
                         text = opt.text.trim(),
                     )
                 }
-                .distinctBy { it.label }
-                .sortedBy { it.label }
+            val options = LocalQuestionParser.normalizeParsedOptions(rawOptions)
                 .ifEmpty { LocalQuestionParser.defaultEmptyOptions() }
 
             ParsedQuestionDraft(
@@ -382,7 +382,7 @@ class GeminiApiClient {
                 .flatMap { LocalQuestionParser.extractAnswerLetters(it) }
                 .distinct()
                 .sorted()
-            val options = dto.options
+            val rawOptions = dto.options
                 .mapIndexed { i, opt ->
                     OptionItem(
                         label = opt.label.trim().uppercase().ifEmpty { ('A' + i).toString() },
@@ -390,8 +390,7 @@ class GeminiApiClient {
                     )
                 }
                 .filter { it.text.isNotBlank() }
-                .distinctBy { it.label }
-                .sortedBy { it.label }
+            val options = LocalQuestionParser.normalizeParsedOptions(rawOptions)
             if (dto.stem.isBlank() || options.size < 2 || answers.isEmpty()) return@mapNotNull null
             ParsedQuestionDraft(
                 localId = LocalQuestionParser.newId(),

@@ -142,4 +142,62 @@ class LocalQuestionParserTest {
         assertEquals(1.0, io.github.yuxiximyxx.quizcoach.data.prefs.suggestedPointsPerQuestion(100), 0.001)
         assertEquals(3.3, io.github.yuxiximyxx.quizcoach.data.prefs.suggestedPointsPerQuestion(30), 0.001)
     }
+
+    @Test
+    fun parseSingleSpaceInlineOptions_userJavaFinalSample() {
+        val md = """
+            1. Java中，下列关于final的说法正确的是？
+            A. final修饰的类可以被继承 B. final修饰的方法可以被重写 C. final修饰的变量赋值后不可改变 D. final修饰的变量必须在声明时赋值
+            答案：C
+        """.trimIndent()
+
+        val outcome = LocalQuestionParser.parseMarkdownOrText(md)
+        assertEquals(1, outcome.drafts.size)
+        val q = outcome.drafts.first()
+        assertFalse(q.needsFix)
+        assertEquals(4, q.options.size)
+        assertEquals("A", q.options[0].label)
+        assertEquals("final修饰的类可以被继承", q.options[0].text)
+        assertEquals("B", q.options[1].label)
+        assertEquals("final修饰的方法可以被重写", q.options[1].text)
+        assertEquals("C", q.options[2].label)
+        assertEquals("final修饰的变量赋值后不可改变", q.options[2].text)
+        assertEquals("D", q.options[3].label)
+        assertEquals("final修饰的变量必须在声明时赋值", q.options[3].text)
+        assertEquals(listOf("C"), q.correctAnswers)
+    }
+
+    @Test
+    fun parseInlineOptions_ignoresEmbeddedCodeDotsAndHandlesTwoPerLineAndBr() {
+        val md = """
+            1. 关于反射说法正确的是？
+            A. 使用 java.lang.String 类 B. 使用 B.class 获取对象
+            C．通过 <br> 换行<br>D．使用全角句点
+            答案：B
+        """.trimIndent()
+
+        val outcome = LocalQuestionParser.parseMarkdownOrText(md)
+        assertEquals(1, outcome.drafts.size)
+        val q = outcome.drafts.first()
+        assertEquals(4, q.options.size)
+        assertEquals("使用 java.lang.String 类", q.options[0].text)
+        assertEquals("使用 B.class 获取对象", q.options[1].text)
+        assertEquals("通过\n换行", q.options[2].text)
+        assertEquals("使用全角句点", q.options[3].text)
+    }
+
+    @Test
+    fun normalizeParsedOptions_splitsCollapsedSingleOptionFromAi() {
+        val collapsed = listOf(
+            io.github.yuxiximyxx.quizcoach.data.db.OptionItem(
+                "A",
+                "选项一内容 B. 选项二内容 C. 选项三内容 D. 选项四内容",
+            ),
+        )
+        val normalized = LocalQuestionParser.normalizeParsedOptions(collapsed)
+        assertEquals(4, normalized.size)
+        assertEquals(listOf("A", "B", "C", "D"), normalized.map { it.label })
+        assertEquals("选项一内容", normalized[0].text)
+        assertEquals("选项四内容", normalized[3].text)
+    }
 }
