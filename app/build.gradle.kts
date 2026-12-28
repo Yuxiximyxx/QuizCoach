@@ -3,7 +3,6 @@ plugins {
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
-    alias(libs.plugins.room)
 }
 
 android {
@@ -14,10 +13,23 @@ android {
         applicationId = "io.github.yuxiximyxx.quizcoach"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 100
+        versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("QUIZCOACH_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("QUIZCOACH_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("QUIZCOACH_KEY_ALIAS") ?: "quizcoach"
+                keyPassword = System.getenv("QUIZCOACH_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -27,7 +39,7 @@ android {
             isShrinkResources = false
         }
         release {
-            // 签名发版归小1，代码仓不配置私钥或签名信息
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
@@ -73,8 +85,8 @@ android {
     }
 }
 
-room {
-    schemaDirectory("$projectDir/schemas")
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 configurations.configureEach {
