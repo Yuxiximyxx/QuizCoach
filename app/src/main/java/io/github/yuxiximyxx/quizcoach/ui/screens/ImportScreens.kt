@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -48,6 +49,7 @@ import io.github.yuxiximyxx.quizcoach.data.db.QuestionType
 import io.github.yuxiximyxx.quizcoach.data.parser.ImportParseOutcome
 import io.github.yuxiximyxx.quizcoach.data.parser.LocalQuestionParser
 import io.github.yuxiximyxx.quizcoach.data.parser.ParsedQuestionDraft
+import io.github.yuxiximyxx.quizcoach.data.prefs.suggestedPointsPerQuestion
 import io.github.yuxiximyxx.quizcoach.ui.components.MarkdownText
 import io.github.yuxiximyxx.quizcoach.ui.glass.GlassActionButton
 import io.github.yuxiximyxx.quizcoach.ui.glass.GlassDialog
@@ -240,7 +242,10 @@ fun ImportPasteScreen(
                                     onParsedReady(outcome, sourceType)
                                 }.onFailure { err ->
                                     parsing = false
-                                    GlassToast.show(err.message ?: "解析失败，请重试", long = true)
+                                    val detail = err.cause?.message?.takeIf { it.isNotBlank() }
+                                        ?: err.message?.takeIf { it.length > 4 }
+                                        ?: "解析失败，请检查文件格式或切换解析方式"
+                                    GlassToast.show(detail, long = true)
                                 }
                             }
                         },
@@ -265,7 +270,7 @@ fun ImportPreviewScreen(
     onAddDraft: (ParsedQuestionDraft) -> Unit,
     onRemoveDraft: (String) -> Unit,
     onBack: () -> Unit,
-    onConfirmSave: (title: String, validDrafts: List<ParsedQuestionDraft>) -> Unit,
+    onConfirmSave: (title: String, pointsPerQuestion: Double, timerLimitMinutes: Int, validDrafts: List<ParsedQuestionDraft>) -> Unit,
 ) {
     var title by remember(suggestedTitle) { mutableStateOf(suggestedTitle) }
     var filterIndex by remember { mutableIntStateOf(0) } // 0=全部, 1=待修正
@@ -274,6 +279,15 @@ fun ImportPreviewScreen(
 
     val invalidCount = drafts.count { it.needsFix }
     val validDrafts = drafts.filter { it.validationError == null }
+    val autoPoints = remember(validDrafts.size) { suggestedPointsPerQuestion(validDrafts.size) }
+    var pointsManuallyEdited by remember { mutableStateOf(false) }
+    var pointsText by remember { mutableStateOf(formatScore(autoPoints)) }
+    LaunchedEffect(autoPoints) {
+        if (!pointsManuallyEdited) {
+            pointsText = formatScore(autoPoints)
+        }
+    }
+    var timerText by remember { mutableStateOf("60") }
     val shownDrafts = if (filterIndex == 1) drafts.filter { it.needsFix } else drafts
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -320,6 +334,28 @@ fun ImportPreviewScreen(
                                     label = "试卷名称",
                                     singleLine = true,
                                 )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    TextField(
+                                        value = pointsText,
+                                        onValueChange = {
+                                            pointsManuallyEdited = true
+                                            pointsText = it
+                                        },
+                                        label = "每题分值",
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextField(
+                                        value = timerText,
+                                        onValueChange = { timerText = it.filter { ch -> ch.isDigit() } },
+                                        label = "计时(分钟,0不限)",
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -424,7 +460,9 @@ fun ImportPreviewScreen(
                             if (invalidCount > 0) {
                                 GlassToast.show("已跳过 $invalidCount 道未修好题目，其余已入库")
                             }
-                            onConfirmSave(title.trim().ifEmpty { "未命名试卷" }, validDrafts)
+                            val pts = pointsText.toDoubleOrNull()?.coerceIn(0.5, 100.0) ?: autoPoints
+                            val mins = timerText.toIntOrNull()?.coerceIn(0, 300) ?: 60
+                            onConfirmSave(title.trim().ifEmpty { "未命名试卷" }, pts, mins, validDrafts)
                         },
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.fillMaxWidth(),

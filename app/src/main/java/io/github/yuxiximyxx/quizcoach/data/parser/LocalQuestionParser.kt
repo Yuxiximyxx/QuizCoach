@@ -33,8 +33,11 @@ object LocalQuestionParser {
     private val optionLineRegex = Regex(
         """^(?:[-*+]\s*)?(?:\*\*)?(?:[（(]\s*([A-Ha-h])\s*[）)]|([A-Ha-h])\s*[.、:：)\]])(?:\*\*)?\s*(.+)$""",
     )
+    // 注意：Android ART 使用 ICU 正则引擎，严禁在逆序环视 (?<=...) 内使用不定长量词（如 \s{2,}），
+    // 否则会触发 PatternSyntaxException 导致对象类初始化失败（Release 混淆后表现为 NoClassDefFoundError）。
+    // 这里直接前置匹配分隔符，完全规避逆序环视。
     private val inlineOptionSplitRegex = Regex(
-        """(?<=^|\s{2,}|\t)(?:[（(]\s*([A-Ha-h])\s*[）)]|([A-Ha-h])\s*[.、:：)\]])\s*""",
+        """(?:^|\s{2,}|\t)(?:[（(]\s*([A-Ha-h])\s*[）)]|([A-Ha-h])\s*[.、:：)\]])\s*""",
     )
     private val answerLineRegex = Regex(
         """^(?:\*\*)?(?:【\s*(?:正确)?答案\s*】|(?:正确|参考|标准)?答案|Answer)(?:\*\*)?\s*[:：]?\s*(.*)$""",

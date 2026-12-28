@@ -44,6 +44,8 @@ data class QuizSetEntity(
     val title: String,
     val description: String = "",
     val sourceType: String = "MANUAL", // MD, TXT, JSON, PASTE, MANUAL, SIMILAR_AI, WRONG_BOOK
+    val pointsPerQuestion: Double = 2.5,
+    val timerLimitMinutes: Int = 60,
     val isSimilarGenerated: Boolean = false,
     val parentSessionId: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),

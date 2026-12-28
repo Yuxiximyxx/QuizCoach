@@ -62,8 +62,6 @@ import java.util.Locale
 fun ResultReviewScreen(
     sessionId: Long,
     hasApiKey: Boolean,
-    defaultPoints: Double,
-    defaultTimerMinutes: Int,
     repository: QuizRepository,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -82,6 +80,8 @@ fun ResultReviewScreen(
 
     var showSimilarDialog by remember { mutableStateOf(false) }
     var similarCountText by remember { mutableStateOf("6") }
+    var similarPointsText by remember { mutableStateOf("2.5") }
+    var similarTimerText by remember { mutableStateOf("30") }
     var generatingSimilar by remember { mutableStateOf(false) }
 
     suspend fun reload() {
@@ -210,6 +210,8 @@ fun ResultReviewScreen(
                                             onOpenSettings()
                                         } else {
                                             similarCountText = wrongList.size.coerceIn(5, 15).toString()
+                                            similarPointsText = formatScore(s.pointsPerQuestion)
+                                            similarTimerText = (s.timerLimitSeconds / 60).coerceIn(0, 300).toString()
                                             showSimilarDialog = true
                                         }
                                     },
@@ -395,6 +397,25 @@ fun ResultReviewScreen(
                 label = "新题数量（1-30）",
                 singleLine = true,
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TextField(
+                    value = similarPointsText,
+                    onValueChange = { similarPointsText = it },
+                    label = "每题分值",
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                TextField(
+                    value = similarTimerText,
+                    onValueChange = { similarTimerText = it.filter { ch -> ch.isDigit() } },
+                    label = "计时(分钟,0不限)",
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             Row(modifier = Modifier.fillMaxWidth()) {
                 TextButton(
                     text = "取消",
@@ -410,14 +431,17 @@ fun ResultReviewScreen(
                     enabled = !generatingSimilar,
                     onClick = {
                         val count = similarCountText.toIntOrNull()?.coerceIn(1, 30) ?: 6
+                        val pts = similarPointsText.toDoubleOrNull()?.coerceIn(0.5, 100.0)
+                            ?: (session?.pointsPerQuestion ?: 2.5)
+                        val mins = similarTimerText.toIntOrNull()?.coerceIn(0, 300) ?: 0
                         generatingSimilar = true
                         scope.launch {
                             runCatching {
                                 repository.generateSimilarQuizFromSession(
                                     parentSessionId = sessionId,
                                     questionCount = count,
-                                    pointsPerQuestion = defaultPoints,
-                                    timerLimitMinutes = defaultTimerMinutes,
+                                    pointsPerQuestion = pts,
+                                    timerLimitMinutes = mins,
                                 )
                             }.onSuccess { newSessionId ->
                                 generatingSimilar = false

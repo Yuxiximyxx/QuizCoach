@@ -13,6 +13,8 @@ data class QuizSetSummaryRow(
     val title: String,
     val description: String,
     val sourceType: String,
+    val pointsPerQuestion: Double,
+    val timerLimitMinutes: Int,
     val isSimilarGenerated: Boolean,
     val parentSessionId: Long?,
     val createdAt: Long,
@@ -43,8 +45,9 @@ data class WrongQuestionDetailRow(
 interface QuizSetDao {
     @Query(
         """
-        SELECT s.id, s.title, s.description, s.sourceType, s.isSimilarGenerated,
-               s.parentSessionId, s.createdAt, s.updatedAt,
+        SELECT s.id, s.title, s.description, s.sourceType,
+               s.pointsPerQuestion, s.timerLimitMinutes,
+               s.isSimilarGenerated, s.parentSessionId, s.createdAt, s.updatedAt,
                COUNT(q.id) AS questionCount
         FROM quiz_sets s
         LEFT JOIN questions q ON q.quizSetId = s.id
@@ -65,6 +68,22 @@ interface QuizSetDao {
 
     @Query("UPDATE quiz_sets SET title = :title, updatedAt = :updatedAt WHERE id = :id")
     suspend fun rename(id: Long, title: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query(
+        """
+        UPDATE quiz_sets
+        SET pointsPerQuestion = :pointsPerQuestion,
+            timerLimitMinutes = :timerLimitMinutes,
+            updatedAt = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun updatePracticeConfig(
+        id: Long,
+        pointsPerQuestion: Double,
+        timerLimitMinutes: Int,
+        updatedAt: Long = System.currentTimeMillis(),
+    )
 
     @Query("DELETE FROM quiz_sets WHERE id = :id")
     suspend fun deleteById(id: Long)
