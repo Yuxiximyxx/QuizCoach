@@ -31,14 +31,15 @@ object LocalQuestionParser {
         """^(?:(?:#{1,6}\s*)?(?:\*\*)?(?:第\s*(\d+)\s*题|[Qq]\s*(\d+)\s*[.、:：)\]]|(\d+)\s*[.、:：)\]]|[（(]\s*(\d+)\s*[）)])(?:\*\*)?\s*)(.*)$""",
     )
     private val optionLineRegex = Regex(
-        """^(?:[-*+]\s*)?(?:\*\*)?(?:[（(]\s*([A-Ha-h])\s*[）)]|([A-Ha-h])\s*[.、:：)\]])(?:\*\*)?\s*(.+)$""",
+        """^(?:>\s*)?(?:[-*+]\s*)?(?:\[[ xX]\]\s*)?(?:\*\*)?(?:[（(]\s*([A-Ha-h])\s*[）)]|([A-Ha-h])(?:\*\*)?\s*[.．、:：)\]])(?:\*\*)?\s*(.+)$""",
     )
     // 注意：Android ART 使用 ICU 正则引擎，严禁在逆序环视 (?<=...) 内使用不定长量词（如 \s{2,}），
     // 否则会触发 PatternSyntaxException 导致对象类初始化失败（Release 混淆后表现为 NoClassDefFoundError）。
-    // 这里直接前置匹配分隔符，完全规避逆序环视。
+    // 支持同行单空格、多空格、Tab、全角空格、分号或竖线分隔的选项（例如 "A. xxx B. yyy C. zzz D. www"）。
     private val inlineOptionSplitRegex = Regex(
-        """(?:^|\s{2,}|\t)(?:[（(]\s*([A-Ha-h])\s*[）)]|([A-Ha-h])\s*[.、:：)\]])\s*""",
+        """(?:^|[\s\u3000]+|[;；|｜])(?:\*\*)?(?:[（(]\s*([A-Ha-h])\s*[）)]|([A-Ha-h])(?:\*\*)?\s*[.．、:：)\]])(?:\*\*)?\s*""",
     )
+    private val htmlBrRegex = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
     private val answerLineRegex = Regex(
         """^(?:\*\*)?(?:【\s*(?:正确)?答案\s*】|(?:正确|参考|标准)?答案|Answer)(?:\*\*)?\s*[:：]?\s*(.*)$""",
         RegexOption.IGNORE_CASE,
@@ -313,7 +314,11 @@ object LocalQuestionParser {
         var stage = 0 // 0=stem, 1=options, 2=explanation
         var inCode = false
 
-        for (rawLine in lines) {
+        val expandedLines = lines.flatMap { line ->
+            if (htmlBrRegex.containsMatchIn(line)) line.split(htmlBrRegex) else listOf(line)
+        }
+
+        for (rawLine in expandedLines) {
             val trimmed = rawLine.trim()
             if (trimmed.startsWith("```")) {
                 inCode = !inCode
@@ -442,10 +447,8 @@ object LocalQuestionParser {
             else -> QuestionType.SINGLE
         }
 
-        // 选项去重并按字母序整理
-        val normalizedOptions = options
-            .distinctBy { it.label }
-            .sortedBy { it.label }
+        // 选项去重、单选项二次拆分兜底并按字母序整理
+        val normalizedOptions = normalizeParsedOptions(options)
 
         return ParsedQuestionDraft(
             localId = newId(),
@@ -459,23 +462,93 @@ object LocalQuestionParser {
         )
     }
 
-    private fun tryParseInlineOptions(line: String): List<OptionItem>? {
-        val matches = inlineOptionSplitRegex.findAll(line).toList()
-        if (matches.size < 2) return null
+    /**
+     * 兜底规范化选项列表：若上游（本地或 Gemini）误把 A/B/C/D 合并到单个选项里，自动二次拆开。
+     */
+    fun normalizeParsedOptions(options: List<OptionItem>): List<OptionItem> {
+        val cleaned = options
+            .map { OptionItem(it.label.trim().uppercase(), it.text.trim()) }
+            .filter { it.label.isNotEmpty() }
+            .distinctBy { it.label }
+            .sortedBy { it.label }
+
+        if (cleaned.size == 1) {
+            val single = cleaned.first()
+            val reconstructed = "${single.label}. ${single.text}"
+            val split = tryParseInlineOptions(reconstructed)
+            if (split != null && split.size >= 2) {
+                return split.distinctBy { it.label }.sortedBy { it.label }
+            }
+            // 若内部含换行（如多行全被塞进 A），按行重拆
+            if (single.text.contains('\n') || htmlBrRegex.containsMatchIn(single.text)) {
+                val subLines = reconstructed.split(htmlBrRegex).flatMap { it.lines() }
+                val resplit = mutableListOf<OptionItem>()
+                for (sub in subLines) {
+                    val t = sub.trim()
+                    if (t.isEmpty()) continue
+                    val inline = tryParseInlineOptions(t)
+                    if (inline != null) {
+                        resplit.addAll(inline)
+                        continue
+                    }
+                    val m = optionLineRegex.matchEntire(t)
+                    if (m != null) {
+                        val lbl = (m.groupValues[1].ifEmpty { m.groupValues[2] }).uppercase()
+                        resplit.add(OptionItem(lbl, m.groupValues[3].trim()))
+                    } else if (resplit.isNotEmpty()) {
+                        val last = resplit.removeAt(resplit.lastIndex)
+                        resplit.add(last.copy(text = "${last.text}\n$t"))
+                    }
+                }
+                if (resplit.size >= 2) {
+                    return resplit.distinctBy { it.label }.sortedBy { it.label }
+                }
+            }
+        }
+        return cleaned
+    }
+
+    internal fun tryParseInlineOptions(line: String): List<OptionItem>? {
+        val stripped = line.trim()
+            .replace(Regex("""^(?:>\s*)?(?:[-*+]\s*)?(?:\[[ xX]\]\s*)?"""), "")
+            .trim()
+        if (stripped.isEmpty()) return null
+        val allMatches = inlineOptionSplitRegex.findAll(stripped).toList()
+        if (allMatches.size < 2) return null
+
+        // 行首必须以选项标识开头（避免把普通正文里的字母编号误拆成选项）
+        val first = allMatches.first()
+        if (first.range.first != 0) return null
+        val firstLabel = (first.groupValues[1].ifEmpty { first.groupValues[2] }).uppercase()
+        if (firstLabel.length != 1) return null
+
+        // 严格按字母递增顺序拾取匹配（例如 A -> B -> C -> D，或 C -> D），
+        // 自动忽略选项正文内偶发的重复/无序英文点号（如 B.class、A.txt）
+        val ordered = mutableListOf<Pair<String, MatchResult>>()
+        ordered.add(firstLabel to first)
+        var expectedChar = firstLabel[0] + 1
+
+        for (i in 1 until allMatches.size) {
+            val m = allMatches[i]
+            val lbl = (m.groupValues[1].ifEmpty { m.groupValues[2] }).uppercase()
+            if (lbl.length == 1 && lbl[0] == expectedChar) {
+                ordered.add(lbl to m)
+                expectedChar += 1
+            }
+        }
+        if (ordered.size < 2) return null
+
         val items = mutableListOf<OptionItem>()
-        for (i in matches.indices) {
-            val m = matches[i]
-            val label = (m.groupValues[1].ifEmpty { m.groupValues[2] }).uppercase()
+        for (i in ordered.indices) {
+            val (label, m) = ordered[i]
             val start = m.range.last + 1
-            val end = if (i + 1 < matches.size) matches[i + 1].range.first else line.length
-            val text = line.substring(start, end).trim()
+            val end = if (i + 1 < ordered.size) ordered[i + 1].second.range.first else stripped.length
+            val text = stripped.substring(start, end)
+                .trim()
+                .trimEnd(';', '；', '|', '｜')
+                .trim()
             if (text.isEmpty()) return null
             items.add(OptionItem(label, text))
-        }
-        // 验证字母递增（如 A, B 或 C, D），避免把普通英文句子误判为选项
-        val labels = items.map { it.label[0] }
-        for (i in 1 until labels.size) {
-            if (labels[i] != labels[i - 1] + 1) return null
         }
         return items
     }
