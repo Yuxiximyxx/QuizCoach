@@ -155,8 +155,8 @@ fun SettingsScreen(
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column {
                                 HelpRow(
-                                    title = "Gemini API Key",
-                                    help = "通过 Android Keystore + EncryptedSharedPreferences 加密落盘，绝不明文保存或写入日志。仅在请求 Gemini 时通过请求头发送。未配置时本地导入、练习与批改仍可正常使用。",
+                                    title = "TokenHub API Key",
+                                    help = "通过 Android Keystore + EncryptedSharedPreferences 加密落盘，绝不明文保存或写入日志。仅在请求腾讯 TokenHub 时通过 Authorization 请求头发送。未配置时本地导入、练习与批改仍可正常使用。",
                                     summary = maskedApiKey,
                                     onClick = {
                                         keyDraft = ""
@@ -167,8 +167,8 @@ fun SettingsScreen(
                                 SettingsDivider()
                                 HelpRow(
                                     title = "接口地址（可选）",
-                                    help = "留空默认直连官方 https://generativelanguage.googleapis.com。如使用自建反代或网关，可在此填写以 https:// 开头的 Base URL。",
-                                    summary = settings.geminiBaseUrl.ifEmpty { "官方默认" },
+                                    help = "留空默认腾讯 TokenHub https://tokenhub.tencentmaas.com/v1。如使用其他 OpenAI 兼容网关，可在此填写以 https:// 开头的 Base URL。",
+                                    summary = settings.geminiBaseUrl.ifEmpty { "TokenHub 默认" },
                                     onClick = {
                                         baseUrlDraft = settings.geminiBaseUrl
                                         showBaseUrlDialog = true
@@ -178,7 +178,7 @@ fun SettingsScreen(
                                 SettingsDivider()
                                 HelpRow(
                                     title = "模型选择",
-                                    help = "支持从 Gemini /v1beta/models 接口实时拉取可用模型列表点选，也支持手动输入任意模型 ID 作为兜底。",
+                                    help = "支持从 TokenHub /models 接口实时拉取可用模型列表点选（推荐 deepseek-v4.1-flash-1214、glm-5.3-flash），也支持手动输入任意模型 ID 作为兜底。",
                                     summary = settings.geminiModel,
                                     onClick = {
                                         manualModelDraft = settings.geminiModel
@@ -214,7 +214,7 @@ fun SettingsScreen(
     // API Key 输入玻璃弹窗
     GlassDialog(
         show = showKeyDialog,
-        title = "配置 Gemini API Key",
+        title = "配置 TokenHub API Key",
         onDismiss = { showKeyDialog = false },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -222,7 +222,7 @@ fun SettingsScreen(
                 text = if (hasApiKey) {
                     "当前已加密保存（$maskedApiKey）。输入新 Key 可覆盖，或点下方清除。"
                 } else {
-                    "输入你的 Google AI Studio Gemini API Key，应用将使用 EncryptedSharedPreferences 加密存储。"
+                    "输入你的腾讯 TokenHub API Key（控制台「平台管理 → API Key 管理」创建），应用将使用 EncryptedSharedPreferences 加密存储。后付费未开时免费额度用完自动停、不会扣费。"
                 },
                 fontSize = 13.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -230,7 +230,7 @@ fun SettingsScreen(
             TextField(
                 value = keyDraft,
                 onValueChange = { keyDraft = it },
-                label = "粘贴 Gemini API Key",
+                label = "粘贴 TokenHub API Key",
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
             )
@@ -289,7 +289,7 @@ fun SettingsScreen(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = "留空将自动使用官方地址 ${AppSettingsState.OFFICIAL_BASE_URL}。",
+                text = "留空将自动使用 TokenHub 地址 ${AppSettingsState.OFFICIAL_BASE_URL}。",
                 fontSize = 13.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
@@ -301,11 +301,11 @@ fun SettingsScreen(
             )
             Row(modifier = Modifier.fillMaxWidth()) {
                 TextButton(
-                    text = "恢复官方",
+                    text = "恢复默认",
                     onClick = {
                         onSaveBaseUrl("")
                         showBaseUrlDialog = false
-                        GlassToast.show("已恢复官方接口地址")
+                        GlassToast.show("已恢复 TokenHub 接口地址")
                     },
                     modifier = Modifier.weight(1f),
                     cornerRadius = 24.dp,
@@ -336,7 +336,7 @@ fun SettingsScreen(
     // 模型选择弹窗（拉 /models 列表点选 + 手填兜底）
     GlassDialog(
         show = showModelDialog,
-        title = "选择 Gemini 模型",
+        title = "选择模型",
         onDismiss = { showModelDialog = false },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -398,7 +398,7 @@ fun SettingsScreen(
                 }
             } else if (!fetchingModels) {
                 Text(
-                    text = "常用兜底模型：gemini-2.5-flash、gemini-2.5-pro、gemini-2.0-flash",
+                    text = "推荐模型：deepseek-v4.1-flash-1214、glm-5.3-flash、glm-5.4、kimi-k3.1-pro",
                     fontSize = 12.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -414,7 +414,7 @@ fun SettingsScreen(
             TextField(
                 value = manualModelDraft,
                 onValueChange = { manualModelDraft = it },
-                label = "例如 gemini-2.5-flash",
+                label = "例如 deepseek-v4.1-flash-1214",
                 singleLine = true,
             )
             TextButton(

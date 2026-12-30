@@ -217,7 +217,7 @@ fun WrongBookScreen(
                                                 text = "AI 生成同类题",
                                                 onClick = {
                                                     if (!hasApiKey) {
-                                                        GlassToast.show("请先在设置页填写 Gemini API Key")
+                                                        GlassToast.show("请先在设置页填写 TokenHub API Key")
                                                         onOpenSettings()
                                                     } else {
                                                         val c = pendingItems.size.coerceIn(5, 12)
@@ -290,7 +290,7 @@ fun WrongBookScreen(
                                                         text = "同类题",
                                                         onClick = {
                                                             if (!hasApiKey) {
-                                                                GlassToast.show("请先配置 Gemini API Key")
+                                                                GlassToast.show("请先配置 TokenHub API Key")
                                                                 onOpenSettings()
                                                             } else {
                                                                 val c = groupItems.size.coerceIn(3, 10)

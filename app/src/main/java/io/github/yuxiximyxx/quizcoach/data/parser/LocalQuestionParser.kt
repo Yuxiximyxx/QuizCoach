@@ -295,7 +295,7 @@ object LocalQuestionParser {
             suggestedTitle = suggestedTitle,
             drafts = drafts,
             usedAi = false,
-            notice = if (drafts.isEmpty()) "未识别到标准题号格式，可改用 Gemini 解析或手动录入" else null,
+            notice = if (drafts.isEmpty()) "未识别到标准题号格式，可改用 AI 解析或手动录入" else null,
         )
     }
 
@@ -463,7 +463,7 @@ object LocalQuestionParser {
     }
 
     /**
-     * 兜底规范化选项列表：若上游（本地或 Gemini）误把 A/B/C/D 合并到单个选项里，自动二次拆开。
+     * 兜底规范化选项列表：若上游（本地或 AI）误把 A/B/C/D 合并到单个选项里，自动二次拆开。
      */
     fun normalizeParsedOptions(options: List<OptionItem>): List<OptionItem> {
         val cleaned = options
@@ -553,7 +553,7 @@ object LocalQuestionParser {
         return items
     }
 
-    /** 把长文本按题块边界安全切分为若干片段，避免单次 Gemini 输出超 token 截断。 */
+    /** 把长文本按题块边界安全切分为若干片段，避免单次 AI 输出超 token 截断。 */
     fun splitIntoAiChunks(raw: String, maxCharsPerChunk: Int = 4500, maxQuestionsPerChunk: Int = 15): List<String> {
         val normalized = raw.replace("\r\n", "\n").trim()
         if (normalized.length <= maxCharsPerChunk) {

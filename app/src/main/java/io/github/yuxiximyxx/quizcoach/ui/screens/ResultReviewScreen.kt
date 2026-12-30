@@ -93,7 +93,7 @@ fun ResultReviewScreen(
 
     fun triggerAiExplain() {
         if (!hasApiKey) {
-            GlassToast.show("请先在设置页填写 Gemini API Key")
+            GlassToast.show("请先在设置页填写 TokenHub API Key")
             return
         }
         if (aiLoading) return
@@ -107,7 +107,7 @@ fun ResultReviewScreen(
                 aiLoading = false
             }.onFailure { err ->
                 aiLoading = false
-                aiError = err.message ?: "Gemini 讲解生成失败"
+                aiError = err.message ?: "AI 讲解生成失败"
             }
         }
     }
@@ -206,7 +206,7 @@ fun ResultReviewScreen(
                                     enabled = !generatingSimilar,
                                     onClick = {
                                         if (!hasApiKey) {
-                                            GlassToast.show("该功能需先配置 Gemini API Key")
+                                            GlassToast.show("该功能需先配置 TokenHub API Key")
                                             onOpenSettings()
                                         } else {
                                             similarCountText = wrongList.size.coerceIn(5, 15).toString()
@@ -236,7 +236,7 @@ fun ResultReviewScreen(
                 }
             }
 
-            // ── Gemini 错题讲解状态卡 ──
+            // ── AI 错题讲解状态卡 ──
             if (wrongList.isNotEmpty()) {
                 item(key = "ai_status_card") {
                     ResponsiveContentContainer {
@@ -256,7 +256,7 @@ fun ResultReviewScreen(
                                             color = QuizWarningColor,
                                         )
                                         Text(
-                                            text = "错题已标红并显示正确答案。填写 Gemini API Key 后，即可自动获取每题错因分析、正确概念、记忆口诀及追问答疑。",
+                                            text = "错题已标红并显示正确答案。填写 TokenHub API Key 后，即可自动获取每题错因分析、正确概念、记忆口诀及追问答疑。",
                                             fontSize = 13.sp,
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                         )
@@ -270,7 +270,7 @@ fun ResultReviewScreen(
 
                                     aiLoading -> {
                                         Text(
-                                            text = "Gemini 正在逐题分析 ${wrongList.size} 道错题…",
+                                            text = "AI 正在逐题分析 ${wrongList.size} 道错题…",
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MiuixTheme.colorScheme.primary,
@@ -311,7 +311,7 @@ fun ResultReviewScreen(
                                             color = MiuixTheme.colorScheme.onSurface,
                                         )
                                         TextButton(
-                                            text = "立即生成 Gemini 错题讲解",
+                                            text = "立即生成 AI 错题讲解",
                                             onClick = ::triggerAiExplain,
                                             colors = ButtonDefaults.textButtonColorsPrimary(),
                                             cornerRadius = 24.dp,
@@ -321,7 +321,7 @@ fun ResultReviewScreen(
 
                                     else -> {
                                         Text(
-                                            text = "Gemini 已完成全部 ${wrongList.size} 道错题的逐题讲解",
+                                            text = "AI 已完成全部 ${wrongList.size} 道错题的逐题讲解",
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = QuizSuccessColor,
@@ -387,7 +387,7 @@ fun ResultReviewScreen(
         val targetKps = wrongList.map { it.question.knowledgePoint }.distinct()
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = "将针对本次错题涉及的 ${targetKps.size} 个薄弱知识点（${targetKps.take(4).joinToString("、")}${if (targetKps.size > 4) "等" else ""}）由 Gemini 命制同类新题，交卷后自动与本次得分对比。",
+                text = "将针对本次错题涉及的 ${targetKps.size} 个薄弱知识点（${targetKps.take(4).joinToString("、")}${if (targetKps.size > 4) "等" else ""}）由 AI 命制同类新题，交卷后自动与本次得分对比。",
                 fontSize = 13.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
@@ -684,7 +684,7 @@ private fun ReviewQuestionCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Gemini 错题精讲",
+                        text = "AI 错题精讲",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = MiuixTheme.colorScheme.primary,

@@ -6,7 +6,7 @@ import io.github.yuxiximyxx.quizcoach.data.db.QuestionType
 /**
  * 双引擎题库导入服务：
  * - .json 直接走本地确定性解析
- * - .md / .txt / 粘贴文本：若用户启用 AI 且已填 Key，按块调 Gemini 结构化解析（带实时进度回调）；
+ * - .md / .txt / 粘贴文本：若用户启用 AI 且已填 Key，按块调 AI 结构化解析（带实时进度回调）；
  *   解析失败的分块不丢失，自动尝试本地解析或保留为待修正草稿；无 Key 时自动走本地启发式解析。
  */
 class QuestionImportService(
@@ -40,7 +40,7 @@ class QuestionImportService(
             onProgress("正在使用本地解析器识别题目…")
             val local = LocalQuestionParser.parseMarkdownOrText(rawText, fallbackTitle)
             val notice = when {
-                apiKey.isBlank() -> "未配置 API Key，已使用本地解析器（填 Key 后可启用 Gemini 智能解析）"
+                apiKey.isBlank() -> "未配置 API Key，已使用本地解析器（填 Key 后可启用 AI 智能解析）"
                 else -> local.notice
             }
             return local.copy(notice = notice)
@@ -52,7 +52,7 @@ class QuestionImportService(
         var failedChunks = 0
 
         chunks.forEachIndexed { idx, chunk ->
-            onProgress("Gemini 正在解析第 ${idx + 1}/${chunks.size} 段…")
+            onProgress("AI 正在解析第 ${idx + 1}/${chunks.size} 段…")
             runCatching {
                 geminiApiClient.parseQuestionsChunk(
                     apiKey = apiKey,
@@ -94,7 +94,7 @@ class QuestionImportService(
 
         val notice = when {
             failedChunks > 0 -> "已完成解析，其中 $failedChunks 段 AI 解析异常已做本地兜底/标记待修正"
-            else -> "Gemini 已解析 ${collected.size} 道题，请检查后入库"
+            else -> "AI 已解析 ${collected.size} 道题，请检查后入库"
         }
 
         return ImportParseOutcome(

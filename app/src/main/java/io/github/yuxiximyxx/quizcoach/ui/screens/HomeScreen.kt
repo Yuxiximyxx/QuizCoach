@@ -366,7 +366,7 @@ private fun HeroStatusGlassCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StatusTagPill(
-                    text = if (hasApiKey) "Gemini 已就绪" else "未配置 API Key",
+                    text = if (hasApiKey) "AI 已就绪" else "未配置 API Key",
                     bg = if (hasApiKey) QuizSuccessColor.copy(alpha = 0.16f) else primary.copy(alpha = 0.12f),
                     fg = if (hasApiKey) QuizSuccessColor else primary,
                     onClick = onStatusChipClick,

@@ -27,9 +27,9 @@ import java.util.concurrent.TimeUnit
 class GeminiApiException(message: String) : IOException(message)
 
 /**
- * Gemini REST API 客户端：
- * - 通过请求头 x-goog-api-key 传参，绝不拼入 URL，绝不打印或回显 API Key
- * - 支持自定义反代 Base URL（留空默认官方 generativelanguage.googleapis.com）
+ * OpenAI 兼容 API 客户端（默认腾讯 TokenHub）：
+ * - 通过 Authorization: Bearer 请求头传 Key，绝不拼入 URL，绝不打印或回显 API Key
+ * - Base URL 留空默认 https://tokenhub.tencentmaas.com/v1，可改任意 OpenAI 兼容网关
  */
 class GeminiApiClient {
     private val json = Json {
@@ -49,31 +49,23 @@ class GeminiApiClient {
     suspend fun fetchModels(apiKey: String, baseUrl: String): List<GeminiModelOption> =
         withContext(Dispatchers.IO) {
             requireKey(apiKey)
-            val url = "${normalizeBaseUrl(baseUrl)}/v1beta/models?pageSize=100"
+            val url = "${normalizeBaseUrl(baseUrl)}/models"
             val request = Request.Builder()
                 .url(url)
-                .header("x-goog-api-key", apiKey)
+                .header("Authorization", "Bearer $apiKey")
                 .get()
                 .build()
 
             val bodyStr = executeSafely(request, apiKey)
             val root = json.parseToJsonElement(bodyStr).jsonObject
-            val modelsArr = root["models"] as? JsonArray ?: return@withContext emptyList()
+            val modelsArr = root["data"] as? JsonArray ?: return@withContext emptyList()
             modelsArr.mapNotNull { elem ->
                 val obj = elem as? JsonObject ?: return@mapNotNull null
-                val rawName = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                val methods = (obj["supportedGenerationMethods"] as? JsonArray)
-                    ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                    .orEmpty()
-                if (methods.isNotEmpty() && "generateContent" !in methods) return@mapNotNull null
-                val id = rawName.removePrefix("models/")
-                val displayName = obj["displayName"]?.jsonPrimitive?.contentOrNull?.ifBlank { id } ?: id
-                val description = obj["description"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                GeminiModelOption(id = id, displayName = displayName, description = description)
-            }.sortedWith(
-                compareByDescending<GeminiModelOption> { it.id.startsWith("gemini-2.5") }
-                    .thenByDescending { it.id.startsWith("gemini-2.0") }
-                    .thenByDescending { it.id.startsWith("gemini-") }
+                val id = obj["id"]?.jsonPrimitive?.contentOrNull?.trim()
+                    ?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                GeminiModelOption(id = id, displayName = id, description = "")
+            }.distinctBy { it.id }.sortedWith(
+                compareBy<GeminiModelOption> { RECOMMENDED_MODELS.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }
                     .thenBy { it.id },
             )
         }
@@ -416,48 +408,60 @@ class GeminiApiClient {
         temperature: Double,
     ): String {
         val cleanModel = model.trim().removePrefix("models/")
-        val url = "${normalizeBaseUrl(baseUrl)}/v1beta/models/$cleanModel:generateContent"
-        val payload = buildJsonObject {
-            put(
-                "systemInstruction",
-                buildJsonObject {
-                    put(
-                        "parts",
-                        buildJsonArray {
-                            add(buildJsonObject { put("text", systemInstruction) })
-                        },
-                    )
-                },
-            )
-            put("contents", contents)
-            put(
-                "generationConfig",
-                buildJsonObject {
-                    put("temperature", temperature)
-                    if (jsonMode) {
-                        put("responseMimeType", "application/json")
-                    }
-                },
-            )
+        val url = "${normalizeBaseUrl(baseUrl)}/chat/completions"
+        // Gemini 风格 contents（role user/model + parts[].text）转 OpenAI messages
+        val messages = buildJsonArray {
+            add(buildJsonObject {
+                put("role", "system")
+                put("content", systemInstruction)
+            })
+            contents.forEach { elem ->
+                val obj = elem as? JsonObject ?: return@forEach
+                val role = when (obj["role"]?.jsonPrimitive?.contentOrNull) {
+                    "model", "assistant" -> "assistant"
+                    "system" -> "system"
+                    else -> "user"
+                }
+                val text = (obj["parts"] as? JsonArray)
+                    ?.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }
+                    ?.joinToString("\n")
+                    ?: obj["content"]?.jsonPrimitive?.contentOrNull
+                    ?: return@forEach
+                add(buildJsonObject {
+                    put("role", role)
+                    put("content", text)
+                })
+            }
         }
-
-        val request = Request.Builder()
-            .url(url)
-            .header("x-goog-api-key", apiKey)
-            .post(payload.toString().toRequestBody(jsonMediaType))
-            .build()
-
-        val bodyStr = executeSafely(request, apiKey)
+        fun payload(withJsonFormat: Boolean) = buildJsonObject {
+            put("model", cleanModel)
+            put("messages", messages)
+            put("temperature", temperature)
+            if (withJsonFormat) {
+                put("response_format", buildJsonObject { put("type", "json_object") })
+            }
+        }
+        fun call(withJsonFormat: Boolean): String {
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $apiKey")
+                .post(payload(withJsonFormat).toString().toRequestBody(jsonMediaType))
+                .build()
+            return executeSafely(request, apiKey)
+        }
+        // 个别模型不支持 response_format：400 时去掉该字段重试，靠提示词的 JSON 约束兜底
+        val bodyStr = try {
+            call(jsonMode)
+        } catch (e: GeminiApiException) {
+            if (jsonMode && e.message?.contains("请求参数有误") == true) call(false) else throw e
+        }
         val root = json.parseToJsonElement(bodyStr).jsonObject
-        val candidates = root["candidates"] as? JsonArray
+        val choices = root["choices"] as? JsonArray
             ?: throw GeminiApiException("模型未返回有效候选结果")
-        val first = candidates.firstOrNull()?.jsonObject
+        val first = choices.firstOrNull()?.jsonObject
             ?: throw GeminiApiException("模型返回内容为空")
-        val parts = first["content"]?.jsonObject?.get("parts") as? JsonArray
-            ?: throw GeminiApiException("模型返回结构缺失文本段")
-        val text = parts.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }
-            .joinToString("\n")
-            .trim()
+        val text = first["message"]?.jsonObject?.get("content")
+            ?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (text.isEmpty()) throw GeminiApiException("模型返回文本为空")
         return text
     }
@@ -477,7 +481,7 @@ class GeminiApiClient {
                         401, 403 -> "API Key 无效或无权限，请到设置页核对 Key"
                         404 -> "模型或接口不存在，请到设置页重新拉取模型列表"
                         429 -> "请求频率或配额超限，请稍后重试"
-                        else -> "Gemini 请求失败（${response.code}）：$cleanMsg"
+                        else -> "AI 请求失败（${response.code}）：$cleanMsg"
                     }
                     throw GeminiApiException(hint)
                 }
@@ -492,15 +496,26 @@ class GeminiApiClient {
 
     private fun requireKey(apiKey: String) {
         if (apiKey.isBlank()) {
-            throw GeminiApiException("请先在「设置 → AI 服务」中填写 Gemini API Key")
+            throw GeminiApiException("请先在「设置 → AI 服务」中填写 TokenHub API Key")
         }
     }
 
     private fun normalizeBaseUrl(baseUrl: String): String =
-        baseUrl.trim().trimEnd('/').ifEmpty { "https://generativelanguage.googleapis.com" }
+        baseUrl.trim().trimEnd('/').ifEmpty { "https://tokenhub.tencentmaas.com/v1" }
 
     private fun sanitize(message: String, apiKey: String): String {
         if (apiKey.isBlank()) return message
         return message.replace(apiKey, "***")
+    }
+
+    companion object {
+        /** 刷题推荐模型（免费额度内），拉列表时排前面。 */
+        val RECOMMENDED_MODELS = listOf(
+            "deepseek-v4.1-flash-1214",
+            "glm-5.3-flash",
+            "glm-5.4",
+            "kimi-k3.1-pro",
+            "deepseek-v4-pro",
+        )
     }
 }

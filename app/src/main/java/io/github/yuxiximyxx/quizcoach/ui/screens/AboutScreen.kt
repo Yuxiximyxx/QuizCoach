@@ -149,7 +149,7 @@ fun AboutScreen(onBack: () -> Unit) {
                             )
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                    text = "专注个人刷题练习的轻量工具：支持 .md/.txt/.json 导入解析、模拟计时交卷判分、错题本按知识点归类，以及连接 Gemini API 进行逐题讲解、对话式追问与类似题二次测试。无账号、无广告、无云同步。",
+                                    text = "专注个人刷题练习的轻量工具：支持 .md/.txt/.json 导入解析、模拟计时交卷判分、错题本按知识点归类，以及连接腾讯 TokenHub 进行逐题讲解、对话式追问与类似题二次测试。无账号、无广告、无云同步。",
                                     fontSize = 13.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -198,7 +198,7 @@ fun AboutScreen(onBack: () -> Unit) {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(
-                                    text = "刷题教练 · 本地题库与 Gemini 智能答疑",
+                                    text = "刷题教练 · 本地题库与 AI 智能答疑",
                                     fontSize = 12.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     textAlign = TextAlign.Center,

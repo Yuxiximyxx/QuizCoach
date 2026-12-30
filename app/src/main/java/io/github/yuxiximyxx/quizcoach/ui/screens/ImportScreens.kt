@@ -85,7 +85,7 @@ fun ImportPasteScreen(
 ) {
     var rawText by remember(initialText) { mutableStateOf(initialText) }
     var fileName by remember(initialFileName) { mutableStateOf(initialFileName) }
-    // 有 Key 默认选 Gemini 智能解析（0），无 Key 默认选本地解析（1）
+    // 有 Key 默认选 AI 智能解析（0），无 Key 默认选本地解析（1）
     var engineIndex by remember(hasApiKey) { mutableIntStateOf(if (hasApiKey) 0 else 1) }
     var parsing by remember { mutableStateOf(false) }
     var progressMsg by remember { mutableStateOf("") }
@@ -119,7 +119,7 @@ fun ImportPasteScreen(
             ResponsiveContentContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     GlassSegmentedControl(
-                        labels = listOf("Gemini 智能解析", "本地快速解析"),
+                        labels = listOf("AI 智能解析", "本地快速解析"),
                         selectedIndex = engineIndex,
                         onSelect = { idx ->
                             if (!parsing) engineIndex = idx
@@ -135,13 +135,13 @@ fun ImportPasteScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = "尚未配置 Gemini API Key",
+                                    text = "尚未配置 TokenHub API Key",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = QuizWarningColor,
                                 )
                                 Text(
-                                    text = "未填 Key 时会自动切到本地启发式解析（支持常见 .md / .txt / .json 题库）。填 Key 后可启用 Gemini 分块精准提取与知识点归类。",
+                                    text = "未填 Key 时会自动切到本地启发式解析（支持常见 .md / .txt / .json 题库）。填 Key 后可启用 AI 分块精准提取与知识点归类。",
                                     fontSize = 13.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )

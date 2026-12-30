@@ -491,7 +491,7 @@ class QuizRepository(
         return Triple(session, reviews, comparison)
     }
 
-    // ── Gemini 批改答疑 / 追问 / 二次测试 ───────────────────
+    // ── AI 批改答疑 / 追问 / 二次测试 ───────────────────
 
     suspend fun fetchGeminiModels(): List<GeminiModelOption> {
         val settings = settingsStore.state.value

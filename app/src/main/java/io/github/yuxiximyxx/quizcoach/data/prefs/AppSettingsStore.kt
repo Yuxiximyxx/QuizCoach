@@ -13,8 +13,8 @@ data class AppSettingsState(
     val geminiBaseUrl: String = "",
 ) {
     companion object {
-        const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
-        const val OFFICIAL_BASE_URL = "https://generativelanguage.googleapis.com"
+        const val DEFAULT_GEMINI_MODEL = "deepseek-v4.1-flash-1214"
+        const val OFFICIAL_BASE_URL = "https://tokenhub.tencentmaas.com/v1"
     }
 
     val effectiveBaseUrl: String
@@ -31,6 +31,23 @@ fun suggestedPointsPerQuestion(questionCount: Int): Double {
 
 class AppSettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** 旧 Gemini 配置（旧域名或 gemini-* 模型）迁移：重置为 TokenHub 默认，并标记待清旧 Key。 */
+    val legacyConfigReset: Boolean = run {
+        val oldModel = prefs.getString(KEY_GEMINI_MODEL, "")?.trim().orEmpty()
+        val oldBase = prefs.getString(KEY_GEMINI_BASE_URL, "")?.trim().orEmpty()
+        val isLegacy = oldModel.startsWith("gemini", ignoreCase = true) ||
+            oldBase.contains("generativelanguage.googleapis.com", ignoreCase = true)
+        if (isLegacy) {
+            // 一并清掉旧 Gemini Key，避免拿旧 Key 请求 TokenHub 报错
+            SecureKeyStore(context).clearApiKey()
+            prefs.edit()
+                .putString(KEY_GEMINI_MODEL, AppSettingsState.DEFAULT_GEMINI_MODEL)
+                .putString(KEY_GEMINI_BASE_URL, "")
+                .apply()
+        }
+        isLegacy
+    }
 
     private val _state = MutableStateFlow(readState())
     val state: StateFlow<AppSettingsState> = _state.asStateFlow()

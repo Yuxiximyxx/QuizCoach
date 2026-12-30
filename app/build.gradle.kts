@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.yuxiximyxx.quizcoach"
         minSdk = 26
         targetSdk = 36
-        versionCode = 102
-        versionName = "0.1.2"
+        versionCode = 200
+        versionName = "0.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

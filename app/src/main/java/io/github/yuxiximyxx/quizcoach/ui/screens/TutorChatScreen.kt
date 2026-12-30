@@ -92,7 +92,7 @@ fun TutorChatScreen(
         val msg = text.trim()
         if (msg.isEmpty() || sending) return
         if (!hasApiKey) {
-            GlassToast.show("请先在设置页填写 Gemini API Key")
+            GlassToast.show("请先在设置页填写 TokenHub API Key")
             return
         }
         sending = true
@@ -203,13 +203,13 @@ fun TutorChatScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(
-                                        text = "未配置 Gemini API Key",
+                                        text = "未配置 TokenHub API Key",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = QuizWarningColor,
                                     )
                                     Text(
-                                        text = "配置 API Key 后即可就本题与 Gemini 进行多轮对话答疑，记录会自动本地保存。",
+                                        text = "配置 API Key 后即可就本题与 AI 进行多轮对话答疑，记录会自动本地保存。",
                                         fontSize = 13.sp,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
@@ -288,7 +288,7 @@ fun TutorChatScreen(
                     item(key = "sending_indicator") {
                         ResponsiveContentContainer {
                             Text(
-                                text = "Gemini 正在思考回复…",
+                                text = "AI 正在思考回复…",
                                 fontSize = 13.sp,
                                 color = MiuixTheme.colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 4.dp),

@@ -6,7 +6,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
 /**
- * Gemini API Key 加密存储（仅使用 EncryptedSharedPreferences，绝不写明文、绝不打日志）。
+ * TokenHub API Key 加密存储（仅使用 EncryptedSharedPreferences，绝不写明文、绝不打日志）。
  */
 class SecureKeyStore(context: Context) {
     private val appContext = context.applicationContext
